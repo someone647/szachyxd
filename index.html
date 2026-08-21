@@ -1,0 +1,2527 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+<title>Chess Arena Multiplayer</title>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+<style>
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    background:
+        radial-gradient(circle at top, #34495e, #101820 55%, #050608);
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+}
+
+h1 {
+    margin: 15px 0 5px;
+    font-size: clamp(28px, 7vw, 42px);
+}
+
+button {
+    padding: 11px 17px;
+    margin: 5px;
+    border: 1px solid #607585;
+    border-radius: 9px;
+    background: linear-gradient(#40596d, #243542);
+    color: white;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+button:hover {
+    filter: brightness(1.2);
+}
+
+input,
+select {
+    padding: 11px;
+    margin: 5px;
+    border-radius: 8px;
+    border: 1px solid #607585;
+    background: #0b1117;
+    color: white;
+    font-size: 16px;
+    text-align: center;
+}
+
+#status {
+    margin: 8px;
+    color: #9bdcff;
+}
+
+#menu {
+    width: min(94vw, 480px);
+    margin: 30px auto;
+    padding: 25px;
+    background: #111a22ee;
+    border: 1px solid #526575;
+    border-radius: 18px;
+    box-shadow: 0 20px 70px #000;
+}
+
+#game {
+    display: none;
+}
+
+#room {
+    color: #ffd166;
+    font-size: 20px;
+    font-weight: bold;
+    margin: 8px;
+    word-break: break-word;
+}
+
+#message {
+    min-height: 28px;
+    margin: 7px;
+    color: #8eeaff;
+    font-weight: bold;
+}
+
+.players {
+    width: min(95vw, 620px);
+    margin: 8px auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.player {
+    padding: 9px;
+    border-radius: 12px;
+    background: #16212a;
+    border: 1px solid #435563;
+}
+
+.name {
+    font-weight: bold;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.clock {
+    font-family: monospace;
+    font-size: clamp(24px, 7vw, 34px);
+    font-weight: bold;
+}
+
+.clock.active {
+    color: #6cff85;
+}
+
+.clock.warning {
+    color: #ffd166;
+}
+
+.clock.danger {
+    color: #ff4d4d;
+}
+
+#board {
+    width: min(96vw, 620px);
+    margin: 10px auto;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    border: 4px solid #111;
+    box-shadow: 0 20px 70px #000;
+}
+
+.square {
+    position: relative;
+    aspect-ratio: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.light {
+    background: #f0d9b5;
+}
+
+.dark {
+    background: #b58863;
+}
+
+.selected {
+    box-shadow: inset 0 0 0 5px #ffe066;
+}
+
+.last {
+    box-shadow: inset 0 0 0 4px #38d9ff;
+}
+
+.move::after {
+    content: "";
+    width: 20%;
+    height: 20%;
+    border-radius: 50%;
+    background: #2229;
+    position: absolute;
+}
+
+.capture {
+    box-shadow: inset 0 0 0 5px #ff5252;
+}
+
+.check {
+    box-shadow:
+        inset 0 0 0 6px #ff2222,
+        inset 0 0 30px #ff222288;
+}
+
+.piece {
+    font-family: "Times New Roman", serif;
+    font-size: clamp(35px, 11vw, 72px);
+    line-height: 1;
+    z-index: 2;
+    pointer-events: none;
+}
+
+.white {
+    color: white;
+    text-shadow:
+        1px 1px 2px black,
+        -1px -1px 1px black;
+}
+
+.black {
+    color: #050505;
+    text-shadow: 0 0 1px white;
+}
+
+.controls {
+    width: min(95vw, 620px);
+    margin: auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+#history {
+    width: min(95vw, 620px);
+    margin: 12px auto;
+    background: #111a22;
+    border: 1px solid #435563;
+    border-radius: 12px;
+    overflow: hidden;
+    text-align: left;
+}
+
+.historyTitle {
+    text-align: center;
+    padding: 9px;
+    background: #23323e;
+    font-weight: bold;
+}
+
+#moves {
+    max-height: 180px;
+    overflow-y: auto;
+    padding: 8px;
+    font-family: monospace;
+}
+
+.moveRow {
+    display: grid;
+    grid-template-columns: 35px 1fr 1fr;
+    padding: 4px;
+    border-bottom: 1px solid #ffffff0d;
+}
+
+.modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: #000c;
+    align-items: center;
+    justify-content: center;
+}
+
+.box {
+    width: min(92vw, 430px);
+    padding: 25px;
+    background: #18232d;
+    border: 1px solid #596c7b;
+    border-radius: 18px;
+    box-shadow: 0 20px 80px #000;
+}
+
+.promoButtons {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+}
+
+.promoButtons button {
+    font-size: 40px;
+}
+
+.green {
+    background: #28663d;
+}
+
+.red {
+    background: #752f2f;
+}
+
+.yellow {
+    background: #705e26;
+}
+
+.small {
+    color: #8999a5;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.copyCode {
+    font-size: 28px;
+    letter-spacing: 5px;
+    color: #ffd166;
+    font-weight: bold;
+    margin: 15px;
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>♟ CHESS ARENA</h1>
+
+<div id="status">
+    🟢 Gotowe
+</div>
+
+<!-- MENU -->
+
+<div id="menu">
+
+    <h2>🌐 Multiplayer Chess</h2>
+
+    <input
+        id="nick"
+        maxlength="16"
+        placeholder="Twój nick"
+    >
+
+    <br>
+
+    <label>⏱️ Czas:</label>
+
+    <select id="time">
+
+        <option value="60">1 + 0</option>
+        <option value="180">3 + 0</option>
+        <option value="300" selected>5 + 0</option>
+        <option value="600">10 + 0</option>
+
+    </select>
+
+    <br><br>
+
+    <button onclick="createRoom()">
+        ➕ UTWÓRZ POKÓJ
+    </button>
+
+    <hr>
+
+    <input
+        id="roomInput"
+        maxlength="6"
+        placeholder="Kod pokoju"
+    >
+
+    <br>
+
+    <button onclick="joinRoom()">
+        🔗 DOŁĄCZ DO POKOJU
+    </button>
+
+    <p class="small">
+        Utwórz pokój i wyślij kod koledze.
+        <br>
+        Kolega wpisuje ten sam kod.
+    </p>
+
+</div>
+
+
+<!-- GRA -->
+
+<div id="game">
+
+    <div id="room"></div>
+
+    <div class="players">
+
+        <div class="player">
+
+            <div
+                class="name"
+                id="whiteName">
+                ⚪ Białe
+            </div>
+
+            <div
+                class="clock"
+                id="whiteClock">
+                5:00
+            </div>
+
+        </div>
+
+        <div class="player">
+
+            <div
+                class="name"
+                id="blackName">
+                ⚫ Oczekiwanie...
+            </div>
+
+            <div
+                class="clock"
+                id="blackClock">
+                5:00
+            </div>
+
+        </div>
+
+    </div>
+
+    <div id="message">
+        Oczekiwanie na przeciwnika...
+    </div>
+
+    <div id="board"></div>
+
+    <div class="controls">
+
+        <button
+            class="yellow"
+            onclick="offerDraw()">
+            🤝 REMIS
+        </button>
+
+        <button
+            class="red"
+            onclick="resign()">
+            🏳️ PODDAJ SIĘ
+        </button>
+
+        <button onclick="exportPGN()">
+            📤 PGN
+        </button>
+
+        <button onclick="fullScreen()">
+            ⛶ PEŁNY EKRAN
+        </button>
+
+    </div>
+
+    <div id="history">
+
+        <div class="historyTitle">
+            📜 HISTORIA RUCHÓW
+        </div>
+
+        <div id="moves">
+            Brak ruchów
+        </div>
+
+    </div>
+
+    <button onclick="location.reload()">
+        🚪 MENU
+    </button>
+
+</div>
+
+
+<!-- PROMOCJA -->
+
+<div
+    class="modal"
+    id="promotionModal">
+
+    <div class="box">
+
+        <h2>♙ Wybierz figurę</h2>
+
+        <div class="promoButtons">
+
+            <button onclick="promote('q')">♕</button>
+            <button onclick="promote('r')">♖</button>
+            <button onclick="promote('b')">♗</button>
+            <button onclick="promote('n')">♘</button>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- KONIEC -->
+
+<div
+    class="modal"
+    id="endModal">
+
+    <div class="box">
+
+        <h2 id="endTitle"></h2>
+
+        <p id="endText"></p>
+
+        <button
+            class="green"
+            onclick="location.reload()">
+            🔄 NOWA GRA
+        </button>
+
+        <button onclick="closeEnd()">
+            ✖ ZAMKNIJ
+        </button>
+
+    </div>
+
+</div>
+
+
+<!-- REMIS -->
+
+<div
+    class="modal"
+    id="drawModal">
+
+    <div class="box">
+
+        <h2>🤝 Propozycja remisu</h2>
+
+        <p>
+            Przeciwnik proponuje remis.
+        </p>
+
+        <button
+            class="green"
+            onclick="acceptDraw()">
+            ✅ ZGODA
+        </button>
+
+        <button
+            class="red"
+            onclick="declineDraw()">
+            ❌ ODRZUĆ
+        </button>
+
+    </div>
+
+</div>
+
+
+<script type="module">
+
+import { Chess }
+from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
+
+
+/* =========================
+   ZMIENNE
+========================= */
+
+let chess = new Chess();
+
+let peer = null;
+let conn = null;
+
+let myColor = null;
+
+let myNick = "";
+let opponentNick = "";
+
+let roomCode = "";
+
+let selected = null;
+let legalMoves = [];
+
+let pendingPromotion = null;
+
+let lastMove = null;
+
+let gameStarted = false;
+let gameEnded = false;
+
+let initialSeconds = 300;
+
+let whiteTime = 300000;
+let blackTime = 300000;
+
+let clockInterval = null;
+let lastTick = null;
+
+
+/* =========================
+   FIGURY
+========================= */
+
+const pieces = {
+
+    w: {
+        p:"♙",
+        n:"♘",
+        b:"♗",
+        r:"♖",
+        q:"♕",
+        k:"♔"
+    },
+
+    b: {
+        p:"♟",
+        n:"♞",
+        b:"♝",
+        r:"♜",
+        q:"♛",
+        k:"♚"
+    }
+
+};
+
+
+/* =========================
+   SKRÓT
+========================= */
+
+function $(id) {
+    return document.getElementById(id);
+}
+
+
+/* =========================
+   NICK
+========================= */
+
+function getNick() {
+
+    let name =
+        $("nick").value.trim();
+
+    if (!name)
+        name = "Gracz";
+
+    return name.substring(0,16);
+}
+
+
+/* =========================
+   STATUS
+========================= */
+
+function setStatus(text) {
+
+    $("status").textContent = text;
+
+}
+
+
+/* =========================
+   WIADOMOŚĆ
+========================= */
+
+function message(text) {
+
+    $("message").textContent = text;
+
+}
+
+
+/* =========================
+   KOD POKOJU
+========================= */
+
+function generateRoomCode() {
+
+    const chars =
+        "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    let result = "";
+
+    for (let i=0;i<6;i++) {
+
+        result +=
+            chars[
+                Math.floor(
+                    Math.random() *
+                    chars.length
+                )
+            ];
+
+    }
+
+    return result;
+
+}
+
+
+/* =========================
+   UTWÓRZ POKÓJ
+========================= */
+
+window.createRoom = function() {
+
+    myNick = getNick();
+
+    initialSeconds =
+        Number($("time").value);
+
+    whiteTime =
+        initialSeconds * 1000;
+
+    blackTime =
+        initialSeconds * 1000;
+
+    roomCode =
+        generateRoomCode();
+
+    setStatus(
+        "🔄 Tworzenie pokoju..."
+    );
+
+    /*
+       Bardzo ważne:
+       PeerJS musi być już załadowany.
+    */
+
+    if (typeof Peer === "undefined") {
+
+        alert(
+            "PeerJS się nie załadował.\n\n" +
+            "Sprawdź internet i odśwież stronę."
+        );
+
+        return;
+
+    }
+
+
+    peer =
+        new Peer(
+            "chessarena-" + roomCode,
+            {
+                debug: 1
+            }
+        );
+
+
+    peer.on("open", function(id) {
+
+        console.log(
+            "Pokój utworzony:",
+            id
+        );
+
+        myColor = "white";
+
+        showGame();
+
+        $("room").innerHTML =
+            "🔑 KOD POKOJU" +
+            "<div class='copyCode'>" +
+            roomCode +
+            "</div>";
+
+        $("whiteName").textContent =
+            "⚪ " + myNick;
+
+        $("blackName").textContent =
+            "⚫ Oczekiwanie...";
+
+        setStatus(
+            "🟢 POKÓJ GOTOWY"
+        );
+
+        message(
+            "Wyślij kod koledze."
+        );
+
+    });
+
+
+    peer.on("connection", function(connection) {
+
+        if (conn) {
+
+            connection.close();
+
+            return;
+
+        }
+
+        conn = connection;
+
+        setupConnection();
+
+    });
+
+
+    peer.on("error", function(error) {
+
+        console.error(
+            "PeerJS:",
+            error
+        );
+
+        setStatus(
+            "❌ Błąd połączenia"
+        );
+
+        alert(
+            "Błąd PeerJS:\n\n" +
+            error.type
+        );
+
+    });
+
+};
+
+
+/* =========================
+   DOŁĄCZ
+========================= */
+
+window.joinRoom = function() {
+
+    myNick =
+        getNick();
+
+    roomCode =
+        $("roomInput")
+        .value
+        .trim()
+        .toUpperCase();
+
+    if (!roomCode) {
+
+        alert(
+            "Wpisz kod pokoju."
+        );
+
+        return;
+
+    }
+
+    if (roomCode.length !== 6) {
+
+        alert(
+            "Kod musi mieć 6 znaków."
+        );
+
+        return;
+
+    }
+
+    initialSeconds =
+        Number($("time").value);
+
+    whiteTime =
+        initialSeconds * 1000;
+
+    blackTime =
+        initialSeconds * 1000;
+
+    setStatus(
+        "🔄 Łączenie z pokojem..."
+    );
+
+
+    if (typeof Peer === "undefined") {
+
+        alert(
+            "PeerJS się nie załadował."
+        );
+
+        return;
+
+    }
+
+
+    /*
+       Gracz drugi dostaje losowe ID.
+    */
+
+    peer =
+        new Peer({
+            debug: 1
+        });
+
+
+    peer.on("open", function() {
+
+        myColor = "black";
+
+        conn =
+            peer.connect(
+                "chessarena-" + roomCode,
+                {
+                    reliable:true
+                }
+            );
+
+        setupConnection();
+
+        showGame();
+
+        $("room").innerHTML =
+            "🔑 POKÓJ" +
+            "<div class='copyCode'>" +
+            roomCode +
+            "</div>";
+
+        $("blackName").textContent =
+            "⚫ " + myNick;
+
+    });
+
+
+    peer.on("error", function(error) {
+
+        console.error(
+            error
+        );
+
+        setStatus(
+            "❌ Nie udało się połączyć"
+        );
+
+        alert(
+            "Nie udało się dołączyć.\n\n" +
+            "Sprawdź kod pokoju."
+        );
+
+    });
+
+};
+
+
+/* =========================
+   POŁĄCZENIE
+========================= */
+
+function setupConnection() {
+
+    if (!conn)
+        return;
+
+
+    conn.on("open", function() {
+
+        console.log(
+            "Połączenie otwarte!"
+        );
+
+        gameStarted = true;
+
+        setStatus(
+            "🟢 GRACZE POŁĄCZENI"
+        );
+
+        send({
+            type:"hello",
+            nick:myNick
+        });
+
+
+        if (myColor === "white") {
+
+            sendState();
+
+            message(
+                "🎯 Twoja tura!"
+            );
+
+        }
+        else {
+
+            message(
+                "⏳ Tura białych..."
+            );
+
+        }
+
+        startClock();
+
+    });
+
+
+    conn.on("data", function(data) {
+
+        receiveData(data);
+
+    });
+
+
+    conn.on("close", function() {
+
+        gameStarted = false;
+
+        stopClock();
+
+        setStatus(
+            "🔴 Przeciwnik rozłączony"
+        );
+
+        message(
+            "Przeciwnik opuścił grę."
+        );
+
+    });
+
+}
+
+
+/* =========================
+   POKAŻ GRĘ
+========================= */
+
+function showGame() {
+
+    $("menu").style.display =
+        "none";
+
+    $("game").style.display =
+        "block";
+
+    drawBoard();
+
+    updateHistory();
+
+    updateClocks();
+
+}
+
+
+/* =========================
+   PLANSZA
+========================= */
+
+function drawBoard() {
+
+    $("board").innerHTML = "";
+
+    const board =
+        chess.board();
+
+
+    for (
+        let visualRow=0;
+        visualRow<8;
+        visualRow++
+    ) {
+
+        for (
+            let visualCol=0;
+            visualCol<8;
+            visualCol++
+        ) {
+
+            let row =
+                visualRow;
+
+            let col =
+                visualCol;
+
+
+            if (
+                myColor === "black"
+            ) {
+
+                row =
+                    7 - visualRow;
+
+                col =
+                    7 - visualCol;
+
+            }
+
+
+            const data =
+                board[row][col];
+
+
+            const squareName =
+                String.fromCharCode(
+                    97 + col
+                ) +
+                (8-row);
+
+
+            const square =
+                document.createElement(
+                    "div"
+                );
+
+
+            square.className =
+                "square " +
+                (
+                    (row+col)%2===0
+                    ? "light"
+                    : "dark"
+                );
+
+
+            if (
+                selected === squareName
+            ) {
+
+                square.classList.add(
+                    "selected"
+                );
+
+            }
+
+
+            if (
+                lastMove &&
+                (
+                    lastMove.from === squareName ||
+                    lastMove.to === squareName
+                )
+            ) {
+
+                square.classList.add(
+                    "last"
+                );
+
+            }
+
+
+            const possible =
+                legalMoves.find(
+                    move =>
+                        move.to === squareName
+                );
+
+
+            if (possible) {
+
+                if (
+                    possible.captured
+                ) {
+
+                    square.classList.add(
+                        "capture"
+                    );
+
+                }
+                else {
+
+                    square.classList.add(
+                        "move"
+                    );
+
+                }
+
+            }
+
+
+            if (
+                chess.inCheck() &&
+                data &&
+                data.type === "k" &&
+                data.color === chess.turn()
+            ) {
+
+                square.classList.add(
+                    "check"
+                );
+
+            }
+
+
+            if (data) {
+
+                const piece =
+                    document.createElement(
+                        "span"
+                    );
+
+                piece.className =
+                    "piece " +
+                    (
+                        data.color === "w"
+                        ? "white"
+                        : "black"
+                    );
+
+                piece.textContent =
+                    pieces[
+                        data.color
+                    ][
+                        data.type
+                    ];
+
+                square.appendChild(
+                    piece
+                );
+
+            }
+
+
+            square.onclick =
+                () =>
+                    squareClick(
+                        squareName
+                    );
+
+
+            $("board")
+                .appendChild(square);
+
+        }
+
+    }
+
+}
+
+
+/* =========================
+   KLIK
+========================= */
+
+function squareClick(square) {
+
+    if (
+        !gameStarted ||
+        gameEnded
+    )
+        return;
+
+
+    const myTurn =
+        (
+            chess.turn() === "w" &&
+            myColor === "white"
+        )
+        ||
+        (
+            chess.turn() === "b" &&
+            myColor === "black"
+        );
+
+
+    if (!myTurn) {
+
+        message(
+            "⏳ Poczekaj na swoją turę."
+        );
+
+        return;
+
+    }
+
+
+    if (selected === null) {
+
+        selectPiece(square);
+
+        return;
+
+    }
+
+
+    const move =
+        legalMoves.find(
+            item =>
+                item.to === square
+        );
+
+
+    const target =
+        getPiece(square);
+
+
+    if (
+        !move &&
+        target &&
+        target.color === chess.turn()
+    ) {
+
+        selectPiece(square);
+
+        return;
+
+    }
+
+
+    if (!move) {
+
+        selected = null;
+
+        legalMoves = [];
+
+        drawBoard();
+
+        return;
+
+    }
+
+
+    if (move.promotion) {
+
+        pendingPromotion = {
+            from:move.from,
+            to:move.to
+        };
+
+        $("promotionModal")
+            .style.display =
+            "flex";
+
+        return;
+
+    }
+
+
+    makeMove(
+        move.from,
+        move.to
+    );
+
+}
+
+
+/* =========================
+   WYBÓR
+========================= */
+
+function selectPiece(square) {
+
+    const piece =
+        getPiece(square);
+
+    if (!piece)
+        return;
+
+    if (
+        piece.color !==
+        chess.turn()
+    )
+        return;
+
+
+    selected = square;
+
+    legalMoves =
+        chess.moves({
+            square:square,
+            verbose:true
+        });
+
+
+    drawBoard();
+
+}
+
+
+/* =========================
+   FIGURA
+========================= */
+
+function getPiece(square) {
+
+    const col =
+        square.charCodeAt(0)-97;
+
+    const row =
+        8-Number(square[1]);
+
+    return chess
+        .board()[row][col];
+
+}
+
+
+/* =========================
+   PROMOCJA
+========================= */
+
+window.promote =
+function(type) {
+
+    if (!pendingPromotion)
+        return;
+
+    const move =
+        pendingPromotion;
+
+    pendingPromotion = null;
+
+    $("promotionModal")
+        .style.display =
+        "none";
+
+    makeMove(
+        move.from,
+        move.to,
+        type
+    );
+
+};
+
+
+/* =========================
+   RUCH
+========================= */
+
+function makeMove(
+    from,
+    to,
+    promotion
+) {
+
+    try {
+
+        const options = {
+            from:from,
+            to:to
+        };
+
+        if (promotion)
+            options.promotion =
+                promotion;
+
+
+        const move =
+            chess.move(
+                options
+            );
+
+
+        if (!move)
+            return;
+
+
+        selected = null;
+        legalMoves = [];
+
+
+        lastMove = {
+            from:move.from,
+            to:move.to
+        };
+
+
+        drawBoard();
+
+        updateHistory();
+
+        updateStatus();
+
+        resetTick();
+
+        sendState();
+
+
+        playSound(
+            move.captured
+            ? "capture"
+            : "move"
+        );
+
+
+        if (
+            chess.inCheck()
+        ) {
+
+            playSound(
+                "check"
+            );
+
+        }
+
+    }
+    catch(error) {
+
+        console.error(
+            error
+        );
+
+    }
+
+}
+
+
+/* =========================
+   STATUS
+========================= */
+
+function updateStatus() {
+
+    if (
+        chess.isCheckmate()
+    ) {
+
+        gameEnded = true;
+
+        stopClock();
+
+        const winner =
+            chess.turn() === "w"
+            ? "⚫ Czarne"
+            : "⚪ Białe";
+
+        endGame(
+            "💀 SZACH-MAT!",
+            winner +
+            " wygrywają!"
+        );
+
+        send({
+            type:"gameOver",
+            title:"💀 SZACH-MAT!",
+            text:winner+" wygrywają!"
+        });
+
+        return;
+
+    }
+
+
+    if (
+        chess.isStalemate()
+    ) {
+
+        gameEnded = true;
+
+        stopClock();
+
+        endGame(
+            "🤝 PAT",
+            "Remis."
+        );
+
+        return;
+
+    }
+
+
+    if (
+        chess.isThreefoldRepetition() ||
+        chess.isInsufficientMaterial() ||
+        chess.isDrawByFiftyMoves()
+    ) {
+
+        gameEnded = true;
+
+        stopClock();
+
+        endGame(
+            "🤝 REMIS",
+            "Partia zakończyła się remisem."
+        );
+
+        return;
+
+    }
+
+
+    if (
+        chess.inCheck()
+    ) {
+
+        message(
+            "⚠️ SZACH!"
+        );
+
+        return;
+
+    }
+
+
+    const myTurn =
+        (
+            chess.turn()==="w" &&
+            myColor==="white"
+        )
+        ||
+        (
+            chess.turn()==="b" &&
+            myColor==="black"
+        );
+
+
+    message(
+        myTurn
+        ? "🎯 Twoja tura!"
+        : "⏳ Tura przeciwnika..."
+    );
+
+}
+
+
+/* =========================
+   HISTORIA
+========================= */
+
+function updateHistory() {
+
+    const history =
+        chess.history();
+
+
+    if (
+        history.length === 0
+    ) {
+
+        $("moves").innerHTML =
+            "Brak ruchów";
+
+        return;
+
+    }
+
+
+    let html = "";
+
+
+    for (
+        let i=0;
+        i<history.length;
+        i+=2
+    ) {
+
+        html += `
+        <div class="moveRow">
+
+            <span>
+                ${Math.floor(i/2)+1}.
+            </span>
+
+            <span>
+                ${history[i] || ""}
+            </span>
+
+            <span>
+                ${history[i+1] || ""}
+            </span>
+
+        </div>
+        `;
+
+    }
+
+
+    $("moves").innerHTML =
+        html;
+
+    $("moves").scrollTop =
+        $("moves").scrollHeight;
+
+}
+
+
+/* =========================
+   ZEGAR
+========================= */
+
+function startClock() {
+
+    if (clockInterval)
+        return;
+
+
+    lastTick =
+        Date.now();
+
+
+    clockInterval =
+        setInterval(
+            () => {
+
+                if (
+                    !gameStarted ||
+                    gameEnded
+                )
+                    return;
+
+
+                const now =
+                    Date.now();
+
+                const delta =
+                    now-lastTick;
+
+                lastTick =
+                    now;
+
+
+                if (
+                    chess.turn() === "w"
+                )
+                    whiteTime -= delta;
+                else
+                    blackTime -= delta;
+
+
+                if (
+                    whiteTime <= 0
+                ) {
+
+                    whiteTime = 0;
+
+                    timeOut("white");
+
+                    return;
+
+                }
+
+
+                if (
+                    blackTime <= 0
+                ) {
+
+                    blackTime = 0;
+
+                    timeOut("black");
+
+                    return;
+
+                }
+
+
+                updateClocks();
+
+            },
+            100
+        );
+
+}
+
+
+function stopClock() {
+
+    if (clockInterval) {
+
+        clearInterval(
+            clockInterval
+        );
+
+        clockInterval = null;
+
+    }
+
+}
+
+
+function resetTick() {
+
+    lastTick =
+        Date.now();
+
+}
+
+
+function formatTime(ms) {
+
+    const seconds =
+        Math.ceil(
+            Math.max(
+                0,
+                ms
+            ) / 1000
+        );
+
+    return (
+        Math.floor(seconds/60)
+        +
+        ":" +
+        String(
+            seconds%60
+        ).padStart(2,"0")
+    );
+
+}
+
+
+function updateClocks() {
+
+    $("whiteClock")
+        .textContent =
+        formatTime(
+            whiteTime
+        );
+
+    $("blackClock")
+        .textContent =
+        formatTime(
+            blackTime
+        );
+
+
+    $("whiteClock")
+        .className =
+        "clock";
+
+    $("blackClock")
+        .className =
+        "clock";
+
+
+    if (
+        chess.turn() === "w"
+    ) {
+
+        $("whiteClock")
+            .classList.add(
+                "active"
+            );
+
+    }
+    else {
+
+        $("blackClock")
+            .classList.add(
+                "active"
+            );
+
+    }
+
+
+    if (
+        whiteTime < 60000
+    )
+        $("whiteClock")
+            .classList.add(
+                "warning"
+            );
+
+
+    if (
+        whiteTime < 30000
+    )
+        $("whiteClock")
+            .classList.add(
+                "danger"
+            );
+
+
+    if (
+        blackTime < 60000
+    )
+        $("blackClock")
+            .classList.add(
+                "warning"
+            );
+
+
+    if (
+        blackTime < 30000
+    )
+        $("blackClock")
+            .classList.add(
+                "danger"
+            );
+
+}
+
+
+/* =========================
+   TIMEOUT
+========================= */
+
+function timeOut(color) {
+
+    gameEnded = true;
+
+    stopClock();
+
+
+    const winner =
+        color === "white"
+        ? "⚫ Czarne"
+        : "⚪ Białe";
+
+
+    endGame(
+        "⏱️ CZAS!",
+        winner +
+        " wygrywają na czas."
+    );
+
+
+    send({
+        type:"timeout",
+        color:color
+    });
+
+}
+
+
+/* =========================
+   PODDANIE
+========================= */
+
+window.resign =
+function() {
+
+    if (gameEnded)
+        return;
+
+
+    if (
+        !confirm(
+            "Czy na pewno chcesz się poddać?"
+        )
+    )
+        return;
+
+
+    gameEnded = true;
+
+    stopClock();
+
+
+    send({
+        type:"resign",
+        color:myColor
+    });
+
+
+    const winner =
+        myColor === "white"
+        ? "⚫ Czarne"
+        : "⚪ Białe";
+
+
+    endGame(
+        "🏳️ PODDANIE",
+        winner +
+        " wygrywają."
+    );
+
+};
+
+
+/* =========================
+   REMIS
+========================= */
+
+window.offerDraw =
+function() {
+
+    if (
+        gameEnded ||
+        !conn ||
+        !conn.open
+    )
+        return;
+
+
+    send({
+        type:"drawOffer"
+    });
+
+
+    message(
+        "🤝 Wysłano propozycję remisu."
+    );
+
+};
+
+
+window.acceptDraw =
+function() {
+
+    $("drawModal")
+        .style.display =
+        "none";
+
+
+    gameEnded = true;
+
+    stopClock();
+
+
+    send({
+        type:"drawAccepted"
+    });
+
+
+    endGame(
+        "🤝 REMIS",
+        "Obaj gracze zgodzili się na remis."
+    );
+
+};
+
+
+window.declineDraw =
+function() {
+
+    $("drawModal")
+        .style.display =
+        "none";
+
+
+    send({
+        type:"drawDeclined"
+    });
+
+
+    message(
+        "❌ Przeciwnik odrzucił remis."
+    );
+
+};
+
+
+/* =========================
+   KONIEC
+========================= */
+
+function endGame(
+    title,
+    text
+) {
+
+    $("endTitle")
+        .textContent =
+        title;
+
+    $("endText")
+        .textContent =
+        text;
+
+    $("endModal")
+        .style.display =
+        "flex";
+
+}
+
+
+window.closeEnd =
+function() {
+
+    $("endModal")
+        .style.display =
+        "none";
+
+};
+
+
+/* =========================
+   SIEĆ
+========================= */
+
+function send(data) {
+
+    if (
+        conn &&
+        conn.open
+    ) {
+
+        conn.send(data);
+
+    }
+
+}
+
+
+/* =========================
+   STAN
+========================= */
+
+function sendState() {
+
+    send({
+
+        type:"state",
+
+        fen:
+            chess.fen(),
+
+        lastMove:
+            lastMove,
+
+        whiteTime:
+            whiteTime,
+
+        blackTime:
+            blackTime,
+
+        whiteNick:
+            myColor === "white"
+            ? myNick
+            : opponentNick,
+
+        blackNick:
+            myColor === "black"
+            ? myNick
+            : opponentNick
+
+    });
+
+}
+
+
+/* =========================
+   ODBIÓR
+========================= */
+
+function receiveData(data) {
+
+    if (
+        data.type === "hello"
+    ) {
+
+        opponentNick =
+            data.nick ||
+            "Gracz";
+
+
+        updateNames();
+
+
+        if (
+            myColor === "white"
+        )
+            sendState();
+
+
+        return;
+
+    }
+
+
+    if (
+        data.type === "state"
+    ) {
+
+        try {
+
+            chess.load(
+                data.fen
+            );
+
+
+            lastMove =
+                data.lastMove ||
+                null;
+
+
+            whiteTime =
+                data.whiteTime;
+
+            blackTime =
+                data.blackTime;
+
+
+            if (
+                myColor === "white"
+            )
+                opponentNick =
+                    data.blackNick ||
+                    "Gracz";
+            else
+                opponentNick =
+                    data.whiteNick ||
+                    "Gracz";
+
+
+            updateNames();
+
+            drawBoard();
+
+            updateHistory();
+
+            updateClocks();
+
+            updateStatus();
+
+            resetTick();
+
+        }
+        catch(error) {
+
+            console.error(
+                error
+            );
+
+        }
+
+        return;
+
+    }
+
+
+    if (
+        data.type === "resign"
+    ) {
+
+        gameEnded = true;
+
+        stopClock();
+
+
+        const winner =
+            data.color === "white"
+            ? "⚫ Czarne"
+            : "⚪ Białe";
+
+
+        endGame(
+            "🏳️ PRZECIWNIK SIĘ PODDAŁ",
+            winner +
+            " wygrywają."
+        );
+
+        return;
+
+    }
+
+
+    if (
+        data.type === "timeout"
+    ) {
+
+        gameEnded = true;
+
+        stopClock();
+
+
+        const winner =
+            data.color === "white"
+            ? "⚫ Czarne"
+            : "⚪ Białe";
+
+
+        endGame(
+            "⏱️ CZAS!",
+            winner +
+            " wygrywają."
+        );
+
+        return;
+
+    }
+
+
+    if (
+        data.type === "drawOffer"
+    ) {
+
+        $("drawModal")
+            .style.display =
+            "flex";
+
+        return;
+
+    }
+
+
+    if (
+        data.type === "drawAccepted"
+    ) {
+
+        gameEnded = true;
+
+        stopClock();
+
+
+        endGame(
+            "🤝 REMIS",
+            "Obaj gracze zgodzili się na remis."
+        );
+
+        return;
+
+    }
+
+
+    if (
+        data.type === "drawDeclined"
+    ) {
+
+        message(
+            "❌ Przeciwnik odrzucił remis."
+        );
+
+        return;
+
+    }
+
+
+    if (
+        data.type === "gameOver"
+    ) {
+
+        gameEnded = true;
+
+        stopClock();
+
+
+        endGame(
+            data.title,
+            data.text
+        );
+
+    }
+
+}
+
+
+/* =========================
+   NAZWY
+========================= */
+
+function updateNames() {
+
+    if (
+        myColor === "white"
+    ) {
+
+        $("whiteName")
+            .textContent =
+            "⚪ " + myNick;
+
+        $("blackName")
+            .textContent =
+            "⚫ " +
+            (
+                opponentNick ||
+                "Oczekiwanie..."
+            );
+
+    }
+    else {
+
+        $("whiteName")
+            .textContent =
+            "⚪ " +
+            (
+                opponentNick ||
+                "Oczekiwanie..."
+            );
+
+        $("blackName")
+            .textContent =
+            "⚫ " + myNick;
+
+    }
+
+}
+
+
+/* =========================
+   FULLSCREEN
+========================= */
+
+window.fullScreen =
+function() {
+
+    if (
+        !document.fullscreenElement
+    ) {
+
+        document.documentElement
+            .requestFullscreen?.();
+
+    }
+    else {
+
+        document.exitFullscreen?.();
+
+    }
+
+};
+
+
+/* =========================
+   PGN
+========================= */
+
+window.exportPGN =
+function() {
+
+    const pgn =
+        chess.pgn();
+
+
+    if (!pgn) {
+
+        alert(
+            "Brak ruchów."
+        );
+
+        return;
+
+    }
+
+
+    const blob =
+        new Blob(
+            [pgn],
+            {
+                type:"text/plain"
+            }
+        );
+
+
+    const url =
+        URL.createObjectURL(
+            blob
+        );
+
+
+    const a =
+        document.createElement(
+            "a"
+        );
+
+
+    a.href = url;
+
+    a.download =
+        "chess-partia.pgn";
+
+    a.click();
+
+
+    URL.revokeObjectURL(
+        url
+    );
+
+};
+
+
+/* =========================
+   DŹWIĘKI
+========================= */
+
+let audio = null;
+
+
+function soundContext() {
+
+    if (!audio) {
+
+        audio =
+            new (
+                window.AudioContext ||
+                window.webkitAudioContext
+            )();
+
+    }
+
+
+    if (
+        audio.state ===
+        "suspended"
+    )
+        audio.resume();
+
+}
+
+
+function playSound(type) {
+
+    try {
+
+        soundContext();
+
+
+        const oscillator =
+            audio.createOscillator();
+
+        const gain =
+            audio.createGain();
+
+
+        oscillator.connect(gain);
+
+        gain.connect(
+            audio.destination
+        );
+
+
+        let frequency = 500;
+
+
+        if (
+            type === "capture"
+        )
+            frequency = 250;
+
+
+        if (
+            type === "check"
+        )
+            frequency = 750;
+
+
+        oscillator.frequency.value =
+            frequency;
+
+        oscillator.type =
+            "sine";
+
+
+        gain.gain.setValueAtTime(
+            0.001,
+            audio.currentTime
+        );
+
+
+        gain.gain.exponentialRampToValueAtTime(
+            0.12,
+            audio.currentTime + 0.01
+        );
+
+
+        gain.gain.exponentialRampToValueAtTime(
+            0.001,
+            audio.currentTime + 0.15
+        );
+
+
+        oscillator.start();
+
+        oscillator.stop(
+            audio.currentTime + 0.16
+        );
+
+    }
+    catch(e) {
+
+        console.log(e);
+
+    }
+
+}
+
+
+setStatus(
+    "🟢 Gotowe — utwórz pokój lub dołącz"
+);
+
+</script>
+
+</body>
+</html>
