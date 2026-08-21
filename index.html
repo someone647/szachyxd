@@ -44,6 +44,10 @@ button:hover {
     filter: brightness(1.2);
 }
 
+button:active {
+    transform: scale(.97);
+}
+
 input,
 select {
     padding: 11px;
@@ -59,6 +63,7 @@ select {
 #status {
     margin: 8px;
     color: #9bdcff;
+    min-height: 22px;
 }
 
 #menu {
@@ -298,6 +303,17 @@ select {
     margin: 15px;
 }
 
+#connectionInfo {
+    display: none;
+    width: min(95vw, 620px);
+    margin: 8px auto;
+    padding: 8px;
+    border-radius: 10px;
+    background: #10202b;
+    color: #8eeaff;
+    font-size: 13px;
+}
+
 </style>
 </head>
 
@@ -308,8 +324,6 @@ select {
 <div id="status">
     🟢 Gotowe
 </div>
-
-<!-- MENU -->
 
 <div id="menu">
 
@@ -326,12 +340,10 @@ select {
     <label>⏱️ Czas:</label>
 
     <select id="time">
-
         <option value="60">1 + 0</option>
         <option value="180">3 + 0</option>
         <option value="300" selected>5 + 0</option>
         <option value="600">10 + 0</option>
-
     </select>
 
     <br><br>
@@ -362,12 +374,13 @@ select {
 
 </div>
 
-
-<!-- GRA -->
-
 <div id="game">
 
     <div id="room"></div>
+
+    <div id="connectionInfo">
+        Połączenie: oczekiwanie...
+    </div>
 
     <div class="players">
 
@@ -453,9 +466,6 @@ select {
 
 </div>
 
-
-<!-- PROMOCJA -->
-
 <div
     class="modal"
     id="promotionModal">
@@ -476,9 +486,6 @@ select {
     </div>
 
 </div>
-
-
-<!-- KONIEC -->
 
 <div
     class="modal"
@@ -503,9 +510,6 @@ select {
     </div>
 
 </div>
-
-
-<!-- REMIS -->
 
 <div
     class="modal"
@@ -535,16 +539,17 @@ select {
 
 </div>
 
-
 <script type="module">
 
-import { Chess }
+import {
+    Chess
+}
 from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
 
 
-/* =========================
+/* ========================================
    ZMIENNE
-========================= */
+======================================== */
 
 let chess = new Chess();
 
@@ -576,10 +581,12 @@ let blackTime = 300000;
 let clockInterval = null;
 let lastTick = null;
 
+let audio = null;
 
-/* =========================
+
+/* ========================================
    FIGURY
-========================= */
+======================================== */
 
 const pieces = {
 
@@ -604,18 +611,40 @@ const pieces = {
 };
 
 
-/* =========================
+/* ========================================
    SKRÓT
-========================= */
+======================================== */
 
 function $(id) {
     return document.getElementById(id);
 }
 
 
-/* =========================
+/* ========================================
+   STATUS
+======================================== */
+
+function setStatus(text) {
+
+    $("status").textContent = text;
+
+}
+
+
+/* ========================================
+   WIADOMOŚĆ
+======================================== */
+
+function message(text) {
+
+    $("message").textContent = text;
+
+}
+
+
+/* ========================================
    NICK
-========================= */
+======================================== */
 
 function getNick() {
 
@@ -626,34 +655,13 @@ function getNick() {
         name = "Gracz";
 
     return name.substring(0,16);
-}
-
-
-/* =========================
-   STATUS
-========================= */
-
-function setStatus(text) {
-
-    $("status").textContent = text;
 
 }
 
 
-/* =========================
-   WIADOMOŚĆ
-========================= */
-
-function message(text) {
-
-    $("message").textContent = text;
-
-}
-
-
-/* =========================
+/* ========================================
    KOD POKOJU
-========================= */
+======================================== */
 
 function generateRoomCode() {
 
@@ -662,7 +670,7 @@ function generateRoomCode() {
 
     let result = "";
 
-    for (let i=0;i<6;i++) {
+    for (let i = 0; i < 6; i++) {
 
         result +=
             chars[
@@ -679,9 +687,54 @@ function generateRoomCode() {
 }
 
 
-/* =========================
+/* ========================================
+   PEER SERVER
+======================================== */
+
+function peerOptions() {
+
+    return {
+
+        host: "0.peerjs.com",
+
+        port: 443,
+
+        secure: true,
+
+        debug: 2
+
+    };
+
+}
+
+
+/* ========================================
+   POKAŻ GRĘ
+======================================== */
+
+function showGame() {
+
+    $("menu").style.display =
+        "none";
+
+    $("game").style.display =
+        "block";
+
+    $("connectionInfo").style.display =
+        "block";
+
+    drawBoard();
+
+    updateHistory();
+
+    updateClocks();
+
+}
+
+
+/* ========================================
    UTWÓRZ POKÓJ
-========================= */
+======================================== */
 
 window.createRoom = function() {
 
@@ -700,13 +753,8 @@ window.createRoom = function() {
         generateRoomCode();
 
     setStatus(
-        "🔄 Tworzenie pokoju..."
+        "🔄 Łączenie z serwerem..."
     );
-
-    /*
-       Bardzo ważne:
-       PeerJS musi być już załadowany.
-    */
 
     if (typeof Peer === "undefined") {
 
@@ -719,20 +767,25 @@ window.createRoom = function() {
 
     }
 
+    const peerId =
+        "chessarena-" + roomCode;
+
+    console.log(
+        "TWORZENIE POKOJU:",
+        peerId
+    );
 
     peer =
         new Peer(
-            "chessarena-" + roomCode,
-            {
-                debug: 1
-            }
+            peerId,
+            peerOptions()
         );
 
 
     peer.on("open", function(id) {
 
         console.log(
-            "Pokój utworzony:",
+            "✅ PEER OTWARTY:",
             id
         );
 
@@ -756,6 +809,9 @@ window.createRoom = function() {
             "🟢 POKÓJ GOTOWY"
         );
 
+        $("connectionInfo").textContent =
+            "Połączenie: oczekiwanie na przeciwnika";
+
         message(
             "Wyślij kod koledze."
         );
@@ -765,7 +821,12 @@ window.createRoom = function() {
 
     peer.on("connection", function(connection) {
 
-        if (conn) {
+        console.log(
+            "📥 NOWE POŁĄCZENIE:",
+            connection.peer
+        );
+
+        if (conn && conn.open) {
 
             connection.close();
 
@@ -780,30 +841,100 @@ window.createRoom = function() {
     });
 
 
-    peer.on("error", function(error) {
+    peer.on("disconnected", function() {
 
-        console.error(
-            "PeerJS:",
-            error
+        console.log(
+            "⚠️ PEER ROZŁĄCZONY"
         );
 
         setStatus(
-            "❌ Błąd połączenia"
+            "🟡 Ponowne łączenie..."
         );
 
-        alert(
-            "Błąd PeerJS:\n\n" +
-            error.type
+        if (
+            peer &&
+            !peer.destroyed
+        ) {
+
+            setTimeout(
+                () => {
+
+                    try {
+                        peer.reconnect();
+                    }
+                    catch(e) {
+                        console.error(e);
+                    }
+
+                },
+                1000
+            );
+
+        }
+
+    });
+
+
+    peer.on("error", function(error) {
+
+        console.error(
+            "❌ PEER ERROR:",
+            error
         );
+
+        if (
+            error.type ===
+            "unavailable-id"
+        ) {
+
+            setStatus(
+                "❌ Kod pokoju zajęty"
+            );
+
+            alert(
+                "Ten kod pokoju jest już zajęty.\n\n" +
+                "Odśwież stronę i utwórz nowy pokój."
+            );
+
+        }
+
+        else if (
+            error.type ===
+            "network"
+        ) {
+
+            setStatus(
+                "❌ Problem z siecią"
+            );
+
+            alert(
+                "Nie można połączyć się z serwerem PeerJS."
+            );
+
+        }
+
+        else {
+
+            setStatus(
+                "❌ Błąd: " +
+                error.type
+            );
+
+            alert(
+                "Błąd PeerJS:\n\n" +
+                error.type
+            );
+
+        }
 
     });
 
 };
 
 
-/* =========================
-   DOŁĄCZ
-========================= */
+/* ========================================
+   DOŁĄCZ DO POKOJU
+======================================== */
 
 window.joinRoom = function() {
 
@@ -849,7 +980,6 @@ window.joinRoom = function() {
         "🔄 Łączenie z pokojem..."
     );
 
-
     if (typeof Peer === "undefined") {
 
         alert(
@@ -861,29 +991,20 @@ window.joinRoom = function() {
     }
 
 
-    /*
-       Gracz drugi dostaje losowe ID.
-    */
-
     peer =
-        new Peer({
-            debug: 1
-        });
+        new Peer(
+            peerOptions()
+        );
 
 
-    peer.on("open", function() {
+    peer.on("open", function(id) {
+
+        console.log(
+            "✅ MÓJ PEER ID:",
+            id
+        );
 
         myColor = "black";
-
-        conn =
-            peer.connect(
-                "chessarena-" + roomCode,
-                {
-                    reliable:true
-                }
-            );
-
-        setupConnection();
 
         showGame();
 
@@ -896,32 +1017,122 @@ window.joinRoom = function() {
         $("blackName").textContent =
             "⚫ " + myNick;
 
+        setStatus(
+            "🔄 Szukam pokoju..."
+        );
+
+        $("connectionInfo").textContent =
+            "Połączenie: szukanie pokoju...";
+
+
+        const target =
+            "chessarena-" +
+            roomCode;
+
+        console.log(
+            "🔗 ŁĄCZENIE Z:",
+            target
+        );
+
+
+        conn =
+            peer.connect(
+                target,
+                {
+                    reliable: true,
+                    serialization: "json"
+                }
+            );
+
+
+        setupConnection();
+
+
+        conn.on("error", function(error) {
+
+            console.error(
+                "❌ CONNECTION ERROR:",
+                error
+            );
+
+            setStatus(
+                "❌ Błąd połączenia"
+            );
+
+            $("connectionInfo").textContent =
+                "Połączenie: błąd";
+
+            message(
+                "Nie udało się połączyć."
+            );
+
+        });
+
     });
 
 
     peer.on("error", function(error) {
 
         console.error(
+            "❌ JOIN ERROR:",
             error
         );
 
-        setStatus(
-            "❌ Nie udało się połączyć"
-        );
+        if (
+            error.type ===
+            "peer-unavailable"
+        ) {
 
-        alert(
-            "Nie udało się dołączyć.\n\n" +
-            "Sprawdź kod pokoju."
-        );
+            setStatus(
+                "❌ Nie znaleziono pokoju"
+            );
+
+            $("connectionInfo").textContent =
+                "Połączenie: pokój nie istnieje";
+
+            message(
+                "Sprawdź kod pokoju."
+            );
+
+            alert(
+                "Nie znaleziono pokoju.\n\n" +
+                "Sprawdź kod i upewnij się, że kolega ma otwarty pokój."
+            );
+
+        }
+
+        else if (
+            error.type ===
+            "network"
+        ) {
+
+            setStatus(
+                "❌ Problem z siecią"
+            );
+
+            alert(
+                "Problem z połączeniem z PeerJS."
+            );
+
+        }
+
+        else {
+
+            setStatus(
+                "❌ Błąd: " +
+                error.type
+            );
+
+        }
 
     });
 
 };
 
 
-/* =========================
+/* ========================================
    POŁĄCZENIE
-========================= */
+======================================== */
 
 function setupConnection() {
 
@@ -932,8 +1143,22 @@ function setupConnection() {
     conn.on("open", function() {
 
         console.log(
-            "Połączenie otwarte!"
+            "================================"
         );
+
+        console.log(
+            "🟢 POŁĄCZENIE OTWARTE"
+        );
+
+        console.log(
+            "DRUGI GRACZ:",
+            conn.peer
+        );
+
+        console.log(
+            "================================"
+        );
+
 
         gameStarted = true;
 
@@ -941,13 +1166,22 @@ function setupConnection() {
             "🟢 GRACZE POŁĄCZENI"
         );
 
+        $("connectionInfo").textContent =
+            "Połączenie: 🟢 aktywne";
+
+
         send({
+
             type:"hello",
+
             nick:myNick
+
         });
 
 
-        if (myColor === "white") {
+        if (
+            myColor === "white"
+        ) {
 
             sendState();
 
@@ -964,6 +1198,9 @@ function setupConnection() {
 
         }
 
+
+        updateNames();
+
         startClock();
 
     });
@@ -971,12 +1208,21 @@ function setupConnection() {
 
     conn.on("data", function(data) {
 
+        console.log(
+            "📨 DATA:",
+            data
+        );
+
         receiveData(data);
 
     });
 
 
     conn.on("close", function() {
+
+        console.log(
+            "🔴 POŁĄCZENIE ZAMKNIĘTE"
+        );
 
         gameStarted = false;
 
@@ -986,39 +1232,38 @@ function setupConnection() {
             "🔴 Przeciwnik rozłączony"
         );
 
+        $("connectionInfo").textContent =
+            "Połączenie: 🔴 zamknięte";
+
         message(
             "Przeciwnik opuścił grę."
         );
 
     });
 
-}
 
+    conn.on("error", function(error) {
 
-/* =========================
-   POKAŻ GRĘ
-========================= */
+        console.error(
+            "❌ CONNECTION ERROR:",
+            error
+        );
 
-function showGame() {
+        setStatus(
+            "❌ Błąd połączenia"
+        );
 
-    $("menu").style.display =
-        "none";
+        $("connectionInfo").textContent =
+            "Połączenie: ❌ błąd";
 
-    $("game").style.display =
-        "block";
-
-    drawBoard();
-
-    updateHistory();
-
-    updateClocks();
+    });
 
 }
 
 
-/* =========================
+/* ========================================
    PLANSZA
-========================= */
+======================================== */
 
 function drawBoard() {
 
@@ -1029,14 +1274,14 @@ function drawBoard() {
 
 
     for (
-        let visualRow=0;
-        visualRow<8;
+        let visualRow = 0;
+        visualRow < 8;
         visualRow++
     ) {
 
         for (
-            let visualCol=0;
-            visualCol<8;
+            let visualCol = 0;
+            visualCol < 8;
             visualCol++
         ) {
 
@@ -1068,7 +1313,7 @@ function drawBoard() {
                 String.fromCharCode(
                     97 + col
                 ) +
-                (8-row);
+                (8 - row);
 
 
             const square =
@@ -1080,7 +1325,7 @@ function drawBoard() {
             square.className =
                 "square " +
                 (
-                    (row+col)%2===0
+                    (row + col) % 2 === 0
                     ? "light"
                     : "dark"
                 );
@@ -1192,7 +1437,9 @@ function drawBoard() {
 
 
             $("board")
-                .appendChild(square);
+                .appendChild(
+                    square
+                );
 
         }
 
@@ -1201,9 +1448,9 @@ function drawBoard() {
 }
 
 
-/* =========================
+/* ========================================
    KLIK
-========================= */
+======================================== */
 
 function squareClick(square) {
 
@@ -1286,8 +1533,11 @@ function squareClick(square) {
     if (move.promotion) {
 
         pendingPromotion = {
-            from:move.from,
-            to:move.to
+
+            from: move.from,
+
+            to: move.to
+
         };
 
         $("promotionModal")
@@ -1307,9 +1557,9 @@ function squareClick(square) {
 }
 
 
-/* =========================
-   WYBÓR
-========================= */
+/* ========================================
+   WYBÓR FIGURY
+======================================== */
 
 function selectPiece(square) {
 
@@ -1318,6 +1568,7 @@ function selectPiece(square) {
 
     if (!piece)
         return;
+
 
     if (
         piece.color !==
@@ -1328,10 +1579,14 @@ function selectPiece(square) {
 
     selected = square;
 
+
     legalMoves =
         chess.moves({
+
             square:square,
+
             verbose:true
+
         });
 
 
@@ -1340,17 +1595,18 @@ function selectPiece(square) {
 }
 
 
-/* =========================
-   FIGURA
-========================= */
+/* ========================================
+   POBIERZ FIGURĘ
+======================================== */
 
 function getPiece(square) {
 
     const col =
-        square.charCodeAt(0)-97;
+        square.charCodeAt(0) - 97;
 
     const row =
-        8-Number(square[1]);
+        8 - Number(square[1]);
+
 
     return chess
         .board()[row][col];
@@ -1358,9 +1614,9 @@ function getPiece(square) {
 }
 
 
-/* =========================
+/* ========================================
    PROMOCJA
-========================= */
+======================================== */
 
 window.promote =
 function(type) {
@@ -1368,14 +1624,19 @@ function(type) {
     if (!pendingPromotion)
         return;
 
+
     const move =
         pendingPromotion;
 
-    pendingPromotion = null;
+
+    pendingPromotion =
+        null;
+
 
     $("promotionModal")
         .style.display =
         "none";
+
 
     makeMove(
         move.from,
@@ -1386,9 +1647,9 @@ function(type) {
 };
 
 
-/* =========================
+/* ========================================
    RUCH
-========================= */
+======================================== */
 
 function makeMove(
     from,
@@ -1399,9 +1660,13 @@ function makeMove(
     try {
 
         const options = {
+
             from:from,
+
             to:to
+
         };
+
 
         if (promotion)
             options.promotion =
@@ -1419,12 +1684,16 @@ function makeMove(
 
 
         selected = null;
+
         legalMoves = [];
 
 
         lastMove = {
+
             from:move.from,
+
             to:move.to
+
         };
 
 
@@ -1435,6 +1704,7 @@ function makeMove(
         updateStatus();
 
         resetTick();
+
 
         sendState();
 
@@ -1460,6 +1730,7 @@ function makeMove(
     catch(error) {
 
         console.error(
+            "MOVE ERROR:",
             error
         );
 
@@ -1468,9 +1739,9 @@ function makeMove(
 }
 
 
-/* =========================
-   STATUS
-========================= */
+/* ========================================
+   STATUS GRY
+======================================== */
 
 function updateStatus() {
 
@@ -1482,10 +1753,12 @@ function updateStatus() {
 
         stopClock();
 
+
         const winner =
             chess.turn() === "w"
             ? "⚫ Czarne"
             : "⚪ Białe";
+
 
         endGame(
             "💀 SZACH-MAT!",
@@ -1493,11 +1766,19 @@ function updateStatus() {
             " wygrywają!"
         );
 
+
         send({
+
             type:"gameOver",
+
             title:"💀 SZACH-MAT!",
-            text:winner+" wygrywają!"
+
+            text:
+                winner +
+                " wygrywają!"
+
         });
+
 
         return;
 
@@ -1512,10 +1793,23 @@ function updateStatus() {
 
         stopClock();
 
+
         endGame(
             "🤝 PAT",
             "Remis."
         );
+
+
+        send({
+
+            type:"gameOver",
+
+            title:"🤝 PAT",
+
+            text:"Remis."
+
+        });
+
 
         return;
 
@@ -1532,10 +1826,24 @@ function updateStatus() {
 
         stopClock();
 
+
         endGame(
             "🤝 REMIS",
             "Partia zakończyła się remisem."
         );
+
+
+        send({
+
+            type:"gameOver",
+
+            title:"🤝 REMIS",
+
+            text:
+                "Partia zakończyła się remisem."
+
+        });
+
 
         return;
 
@@ -1557,13 +1865,13 @@ function updateStatus() {
 
     const myTurn =
         (
-            chess.turn()==="w" &&
-            myColor==="white"
+            chess.turn() === "w" &&
+            myColor === "white"
         )
         ||
         (
-            chess.turn()==="b" &&
-            myColor==="black"
+            chess.turn() === "b" &&
+            myColor === "black"
         );
 
 
@@ -1576,9 +1884,9 @@ function updateStatus() {
 }
 
 
-/* =========================
+/* ========================================
    HISTORIA
-========================= */
+======================================== */
 
 function updateHistory() {
 
@@ -1602,16 +1910,17 @@ function updateHistory() {
 
 
     for (
-        let i=0;
-        i<history.length;
-        i+=2
+        let i = 0;
+        i < history.length;
+        i += 2
     ) {
 
         html += `
+
         <div class="moveRow">
 
             <span>
-                ${Math.floor(i/2)+1}.
+                ${Math.floor(i / 2) + 1}.
             </span>
 
             <span>
@@ -1619,10 +1928,11 @@ function updateHistory() {
             </span>
 
             <span>
-                ${history[i+1] || ""}
+                ${history[i + 1] || ""}
             </span>
 
         </div>
+
         `;
 
     }
@@ -1631,15 +1941,16 @@ function updateHistory() {
     $("moves").innerHTML =
         html;
 
+
     $("moves").scrollTop =
         $("moves").scrollHeight;
 
 }
 
 
-/* =========================
+/* ========================================
    ZEGAR
-========================= */
+======================================== */
 
 function startClock() {
 
@@ -1665,8 +1976,10 @@ function startClock() {
                 const now =
                     Date.now();
 
+
                 const delta =
-                    now-lastTick;
+                    now - lastTick;
+
 
                 lastTick =
                     now;
@@ -1674,10 +1987,18 @@ function startClock() {
 
                 if (
                     chess.turn() === "w"
-                )
-                    whiteTime -= delta;
-                else
-                    blackTime -= delta;
+                ) {
+
+                    whiteTime -=
+                        delta;
+
+                }
+                else {
+
+                    blackTime -=
+                        delta;
+
+                }
 
 
                 if (
@@ -1723,7 +2044,8 @@ function stopClock() {
             clockInterval
         );
 
-        clockInterval = null;
+        clockInterval =
+            null;
 
     }
 
@@ -1748,13 +2070,21 @@ function formatTime(ms) {
             ) / 1000
         );
 
+
     return (
-        Math.floor(seconds/60)
+
+        Math.floor(
+            seconds / 60
+        )
+
         +
+
         ":" +
+
         String(
-            seconds%60
+            seconds % 60
         ).padStart(2,"0")
+
     );
 
 }
@@ -1768,6 +2098,7 @@ function updateClocks() {
             whiteTime
         );
 
+
     $("blackClock")
         .textContent =
         formatTime(
@@ -1778,6 +2109,7 @@ function updateClocks() {
     $("whiteClock")
         .className =
         "clock";
+
 
     $("blackClock")
         .className =
@@ -1806,45 +2138,57 @@ function updateClocks() {
 
     if (
         whiteTime < 60000
-    )
+    ) {
+
         $("whiteClock")
             .classList.add(
                 "warning"
             );
+
+    }
 
 
     if (
         whiteTime < 30000
-    )
+    ) {
+
         $("whiteClock")
             .classList.add(
                 "danger"
             );
 
+    }
+
 
     if (
         blackTime < 60000
-    )
+    ) {
+
         $("blackClock")
             .classList.add(
                 "warning"
             );
 
+    }
+
 
     if (
         blackTime < 30000
-    )
+    ) {
+
         $("blackClock")
             .classList.add(
                 "danger"
             );
 
+    }
+
 }
 
 
-/* =========================
-   TIMEOUT
-========================= */
+/* ========================================
+   CZAS
+======================================== */
 
 function timeOut(color) {
 
@@ -1867,16 +2211,19 @@ function timeOut(color) {
 
 
     send({
+
         type:"timeout",
+
         color:color
+
     });
 
 }
 
 
-/* =========================
+/* ========================================
    PODDANIE
-========================= */
+======================================== */
 
 window.resign =
 function() {
@@ -1899,8 +2246,11 @@ function() {
 
 
     send({
+
         type:"resign",
+
         color:myColor
+
     });
 
 
@@ -1919,9 +2269,9 @@ function() {
 };
 
 
-/* =========================
+/* ========================================
    REMIS
-========================= */
+======================================== */
 
 window.offerDraw =
 function() {
@@ -1935,7 +2285,9 @@ function() {
 
 
     send({
+
         type:"drawOffer"
+
     });
 
 
@@ -1960,7 +2312,9 @@ function() {
 
 
     send({
+
         type:"drawAccepted"
+
     });
 
 
@@ -1981,7 +2335,9 @@ function() {
 
 
     send({
+
         type:"drawDeclined"
+
     });
 
 
@@ -1992,9 +2348,9 @@ function() {
 };
 
 
-/* =========================
+/* ========================================
    KONIEC
-========================= */
+======================================== */
 
 function endGame(
     title,
@@ -2005,9 +2361,11 @@ function endGame(
         .textContent =
         title;
 
+
     $("endText")
         .textContent =
         text;
+
 
     $("endModal")
         .style.display =
@@ -2026,9 +2384,9 @@ function() {
 };
 
 
-/* =========================
-   SIEĆ
-========================= */
+/* ========================================
+   WYSYŁANIE
+======================================== */
 
 function send(data) {
 
@@ -2037,16 +2395,28 @@ function send(data) {
         conn.open
     ) {
 
-        conn.send(data);
+        try {
+
+            conn.send(data);
+
+        }
+        catch(error) {
+
+            console.error(
+                "SEND ERROR:",
+                error
+            );
+
+        }
 
     }
 
 }
 
 
-/* =========================
-   STAN
-========================= */
+/* ========================================
+   STAN GRY
+======================================== */
 
 function sendState() {
 
@@ -2081,11 +2451,15 @@ function sendState() {
 }
 
 
-/* =========================
-   ODBIÓR
-========================= */
+/* ========================================
+   ODBIÓR DANYCH
+======================================== */
 
 function receiveData(data) {
+
+    if (!data)
+        return;
+
 
     if (
         data.type === "hello"
@@ -2101,8 +2475,11 @@ function receiveData(data) {
 
         if (
             myColor === "white"
-        )
+        ) {
+
             sendState();
+
+        }
 
 
         return;
@@ -2127,22 +2504,33 @@ function receiveData(data) {
 
 
             whiteTime =
-                data.whiteTime;
+                Number(
+                    data.whiteTime
+                );
+
 
             blackTime =
-                data.blackTime;
+                Number(
+                    data.blackTime
+                );
 
 
             if (
                 myColor === "white"
-            )
+            ) {
+
                 opponentNick =
                     data.blackNick ||
                     "Gracz";
-            else
+
+            }
+            else {
+
                 opponentNick =
                     data.whiteNick ||
                     "Gracz";
+
+            }
 
 
             updateNames();
@@ -2161,10 +2549,12 @@ function receiveData(data) {
         catch(error) {
 
             console.error(
+                "STATE ERROR:",
                 error
             );
 
         }
+
 
         return;
 
@@ -2192,6 +2582,7 @@ function receiveData(data) {
             " wygrywają."
         );
 
+
         return;
 
     }
@@ -2217,6 +2608,7 @@ function receiveData(data) {
             winner +
             " wygrywają."
         );
+
 
         return;
 
@@ -2249,6 +2641,7 @@ function receiveData(data) {
             "🤝 REMIS",
             "Obaj gracze zgodzili się na remis."
         );
+
 
         return;
 
@@ -2287,9 +2680,9 @@ function receiveData(data) {
 }
 
 
-/* =========================
+/* ========================================
    NAZWY
-========================= */
+======================================== */
 
 function updateNames() {
 
@@ -2300,6 +2693,7 @@ function updateNames() {
         $("whiteName")
             .textContent =
             "⚪ " + myNick;
+
 
         $("blackName")
             .textContent =
@@ -2320,6 +2714,7 @@ function updateNames() {
                 "Oczekiwanie..."
             );
 
+
         $("blackName")
             .textContent =
             "⚫ " + myNick;
@@ -2329,9 +2724,9 @@ function updateNames() {
 }
 
 
-/* =========================
+/* ========================================
    FULLSCREEN
-========================= */
+======================================== */
 
 window.fullScreen =
 function() {
@@ -2353,9 +2748,9 @@ function() {
 };
 
 
-/* =========================
+/* ========================================
    PGN
-========================= */
+======================================== */
 
 window.exportPGN =
 function() {
@@ -2396,10 +2791,13 @@ function() {
         );
 
 
-    a.href = url;
+    a.href =
+        url;
+
 
     a.download =
         "chess-partia.pgn";
+
 
     a.click();
 
@@ -2411,12 +2809,9 @@ function() {
 };
 
 
-/* =========================
+/* ========================================
    DŹWIĘKI
-========================= */
-
-let audio = null;
-
+======================================== */
 
 function soundContext() {
 
@@ -2434,8 +2829,11 @@ function soundContext() {
     if (
         audio.state ===
         "suspended"
-    )
+    ) {
+
         audio.resume();
+
+    }
 
 }
 
@@ -2450,11 +2848,15 @@ function playSound(type) {
         const oscillator =
             audio.createOscillator();
 
+
         const gain =
             audio.createGain();
 
 
-        oscillator.connect(gain);
+        oscillator.connect(
+            gain
+        );
+
 
         gain.connect(
             audio.destination
@@ -2466,18 +2868,25 @@ function playSound(type) {
 
         if (
             type === "capture"
-        )
+        ) {
+
             frequency = 250;
+
+        }
 
 
         if (
             type === "check"
-        )
+        ) {
+
             frequency = 750;
+
+        }
 
 
         oscillator.frequency.value =
             frequency;
+
 
         oscillator.type =
             "sine";
@@ -2503,19 +2912,27 @@ function playSound(type) {
 
         oscillator.start();
 
+
         oscillator.stop(
             audio.currentTime + 0.16
         );
 
     }
-    catch(e) {
+    catch(error) {
 
-        console.log(e);
+        console.log(
+            "Audio:",
+            error
+        );
 
     }
 
 }
 
+
+/* ========================================
+   START
+======================================== */
 
 setStatus(
     "🟢 Gotowe — utwórz pokój lub dołącz"
